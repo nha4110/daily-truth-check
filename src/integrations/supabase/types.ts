@@ -14,7 +14,99 @@ export type Database = {
   }
   public: {
     Tables: {
-      [_ in never]: never
+      profiles: {
+        Row: {
+          avatar_url: string | null
+          best_streak: number
+          created_at: string
+          current_streak: number
+          display_name: string
+          freeze_month: string
+          freezes: number
+          id: string
+          last_completed_date: string | null
+          xp: number
+        }
+        Insert: {
+          avatar_url?: string | null
+          best_streak?: number
+          created_at?: string
+          current_streak?: number
+          display_name?: string
+          freeze_month?: string
+          freezes?: number
+          id: string
+          last_completed_date?: string | null
+          xp?: number
+        }
+        Update: {
+          avatar_url?: string | null
+          best_streak?: number
+          created_at?: string
+          current_streak?: number
+          display_name?: string
+          freeze_month?: string
+          freezes?: number
+          id?: string
+          last_completed_date?: string | null
+          xp?: number
+        }
+        Relationships: []
+      }
+      quest_comments: {
+        Row: {
+          body: string
+          created_at: string
+          id: string
+          quest_date: string
+          user_id: string
+        }
+        Insert: {
+          body: string
+          created_at?: string
+          id?: string
+          quest_date: string
+          user_id: string
+        }
+        Update: {
+          body?: string
+          created_at?: string
+          id?: string
+          quest_date?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
+      quest_completions: {
+        Row: {
+          correct: number
+          created_at: string
+          id: string
+          mode: string
+          quest_date: string
+          total: number
+          user_id: string
+        }
+        Insert: {
+          correct?: number
+          created_at?: string
+          id?: string
+          mode?: string
+          quest_date: string
+          total?: number
+          user_id: string
+        }
+        Update: {
+          correct?: number
+          created_at?: string
+          id?: string
+          mode?: string
+          quest_date?: string
+          total?: number
+          user_id?: string
+        }
+        Relationships: []
+      }
     }
     Views: {
       [_ in never]: never
