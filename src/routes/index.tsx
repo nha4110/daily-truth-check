@@ -4,23 +4,27 @@ import {
   ArrowLeft,
   ArrowRight,
   Check,
+  Copy,
   ExternalLink,
   Flame,
+  Lightbulb,
   Moon,
   Rocket,
   ScrollText,
-  Share2,
   Sun,
   X,
 } from "lucide-react";
-import { archive, formatQuizDate, quizzes, todayQuiz, type DailyQuiz } from "@/lib/quizData";
-import {
-  completeToday,
-  displayStreak,
-  loadProgress,
-  todayKey,
-  type Progress,
-} from "@/lib/streak";
+import { quizzes, todayQuiz, type DailyQuiz, type Question } from "@/lib/quizData";
+import { MODES, coachHint, type GameMode } from "@/lib/gameModes";
+import { usePlayer, XP_PER_CORRECT } from "@/lib/player";
+import { buildShareCard, copyShareCard } from "@/lib/shareCard";
+import { AuthDialog } from "@/components/AuthDialog";
+import { PlayerBar, FreezeBadge, StatsModal } from "@/components/PlayerBar";
+import { CalendarArchive } from "@/components/CalendarArchive";
+import { Discussion } from "@/components/Discussion";
+import { SpotDeepfakeQuiz } from "@/components/SpotDeepfakeQuiz";
+import { SpeedVerificationQuiz } from "@/components/SpeedVerificationQuiz";
+import { HeadlineFixerQuiz } from "@/components/HeadlineFixerQuiz";
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/")({
@@ -30,64 +34,85 @@ export const Route = createFileRoute("/")({
       {
         name: "description",
         content:
-          "A 60-second daily quest that trains you to spot clickbait, deepfakes and unverified sources — with AI analysis and links to the original articles.",
+          "A 60-second daily quest that trains you to spot clickbait, deepfakes and unverified sources — with XP, streaks and links to the original articles.",
       },
       { property: "og:title", content: "MIL Quest — Daily Media Literacy Trivia" },
       {
         property: "og:description",
         content:
-          "Three questions a day on media bias, deepfakes and source verification. Build a streak, verify at the source.",
+          "Four game modes on media bias, deepfakes and source verification. Build a streak, verify at the source.",
       },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary_large_image" },
     ],
   }),
   component: Index,
 });
 
-type View = "home" | "quiz" | "result";
+type View = "home" | "quiz" | "result" | "summary";
 
 function Index() {
+  const player = usePlayer();
+  const [mode, setMode] = useState<GameMode>("daily");
   const [view, setView] = useState<View>("home");
   const [quiz, setQuiz] = useState<DailyQuiz>(todayQuiz);
   const [index, setIndex] = useState(0);
   const [answers, setAnswers] = useState<(number | null)[]>([]);
   const [selected, setSelected] = useState<number | null>(null);
-  const [progress, setProgress] = useState<Progress>({
-    currentStreak: 0,
-    bestStreak: 0,
-    lastCompletedDate: null,
-    completedDates: [],
-  });
+  const [hint, setHint] = useState(false);
   const [dark, setDark] = useState(false);
-  const [shared, setShared] = useState(false);
+  const [authOpen, setAuthOpen] = useState(false);
+  const [statsOpen, setStatsOpen] = useState(false);
+  const [summary, setSummary] = useState({ correct: 0, total: 0, modeLabel: "Daily Drill" });
+  const [copied, setCopied] = useState(false);
 
   useEffect(() => {
-    setProgress(loadProgress());
-    const prefersDark =
-      window.localStorage.getItem("mil-quest-theme") === "dark" ||
-      (!window.localStorage.getItem("mil-quest-theme") &&
-        window.matchMedia("(prefers-color-scheme: dark)").matches);
-    setDark(prefersDark);
+    const stored = window.localStorage.getItem("mil-quest-theme");
+    setDark(stored === "dark" || (!stored && window.matchMedia("(prefers-color-scheme: dark)").matches));
   }, []);
 
   useEffect(() => {
     document.documentElement.classList.toggle("dark", dark);
   }, [dark]);
 
-  const streak = displayStreak(progress);
-  const doneToday = progress.lastCompletedDate === todayKey();
-  const question = quiz.questions[index]!;
+  const question: Question = quiz.questions[index]!;
   const score = useMemo(
     () => answers.filter((a, i) => a !== null && a === quiz.questions[i]?.correctIndex).length,
     [answers, quiz],
   );
   const isLast = index === quiz.questions.length - 1;
+  const doneToday = player.completions.some(
+    (c) => c.quest_date === player.todayKey && c.mode === "daily",
+  );
+  const completedDates = player.completions.map((c) => c.quest_date);
 
-  function startQuiz(next: DailyQuiz) {
+  function startDaily(next: DailyQuiz) {
     setQuiz(next);
     setIndex(0);
     setAnswers([]);
     setSelected(null);
+    setHint(false);
     setView("quiz");
+  }
+
+  function launch() {
+    if (mode === "daily") startDaily(todayQuiz);
+    else setView("quiz");
+  }
+
+  async function finishRun(correct: number, total: number, forMode: GameMode) {
+    const label = MODES.find((m) => m.id === forMode)?.label ?? "Daily Drill";
+    setSummary({ correct, total, modeLabel: label });
+    setCopied(false);
+    setView("summary");
+    if (player.session) {
+      await player.recordRun({
+        questDate: forMode === "daily" ? quiz.date : player.todayKey,
+        mode: forMode,
+        correct,
+        total,
+      });
+    }
   }
 
   function lockIn(choice: number) {
@@ -104,31 +129,38 @@ function Index() {
     if (!isLast) {
       setIndex(index + 1);
       setSelected(null);
+      setHint(false);
       setView("quiz");
       return;
     }
-    if (quiz.date === todayQuiz.date) setProgress((p) => completeToday(p));
-    setView("home");
+    const finalScore =
+      score + (selected !== null && selected === question.correctIndex && answers[index] === null ? 1 : 0);
+    void finishRun(finalScore, quiz.questions.length, "daily");
   }
 
-  function toggleTheme() {
-    setDark((d) => {
-      window.localStorage.setItem("mil-quest-theme", d ? "light" : "dark");
-      return !d;
-    });
-  }
-
-  async function share() {
-    const text = `I'm on a ${streak}-day media literacy streak on MIL Quest 🔥`;
-    try {
-      if (navigator.share) await navigator.share({ title: "MIL Quest", text });
-      else await navigator.clipboard.writeText(`${text} ${window.location.href}`);
-      setShared(true);
-      setTimeout(() => setShared(false), 1800);
-    } catch {
-      /* dismissed */
+  async function shareRun() {
+    const ok = await copyShareCard(
+      buildShareCard({
+        questNumber: quizzes.length,
+        correct: summary.correct,
+        total: summary.total,
+        streak: player.streak,
+        modeLabel: summary.modeLabel,
+      }),
+    );
+    if (ok) {
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1800);
     }
   }
+
+  const discussion = (
+    <Discussion
+      questDate={quiz.date}
+      canPost={!!player.session}
+      onRequireAuth={() => setAuthOpen(true)}
+    />
+  );
 
   return (
     <div className="paper min-h-screen bg-background">
@@ -144,26 +176,33 @@ function Index() {
             <span
               className={cn(
                 "flex items-center gap-1.5 rounded-full border border-border px-3 py-1.5 text-sm font-semibold",
-                streak > 0 ? "bg-primary/12 text-primary" : "text-muted-foreground",
+                player.streak > 0 ? "bg-primary/12 text-primary" : "text-muted-foreground",
               )}
             >
-              <Flame className={cn("size-4", streak > 0 && "animate-streak")} />
-              {streak} day{streak === 1 ? "" : "s"}
+              <Flame className={cn("size-4", player.streak > 0 && "animate-streak")} />
+              {player.streak}
             </span>
+            {player.profile && <FreezeBadge freezes={player.profile.freezes} />}
             <button
-              onClick={share}
-              aria-label="Share your streak"
-              className="grid size-9 place-items-center rounded-full border border-border text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground"
-            >
-              {shared ? <Check className="size-4 text-success" /> : <Share2 className="size-4" />}
-            </button>
-            <button
-              onClick={toggleTheme}
+              onClick={() => setDark((d) => {
+                window.localStorage.setItem("mil-quest-theme", d ? "light" : "dark");
+                return !d;
+              })}
               aria-label="Toggle dark mode"
               className="grid size-9 place-items-center rounded-full border border-border text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground"
             >
               {dark ? <Sun className="size-4" /> : <Moon className="size-4" />}
             </button>
+            {player.profile ? (
+              <PlayerBar profile={player.profile} onOpenStats={() => setStatsOpen(true)} />
+            ) : (
+              <button
+                onClick={() => setAuthOpen(true)}
+                className="rounded-full bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground"
+              >
+                Sign in
+              </button>
+            )}
           </div>
         </div>
       </header>
@@ -171,15 +210,26 @@ function Index() {
       <main className="mx-auto max-w-3xl px-4 pb-20 pt-8">
         {view === "home" && (
           <HomeView
-            streak={streak}
+            mode={mode}
+            onMode={setMode}
             doneToday={doneToday}
-            best={progress.bestStreak}
-            onStart={() => startQuiz(todayQuiz)}
-            onReview={startQuiz}
+            streak={player.streak}
+            accuracy={player.accuracy}
+            xp={player.profile?.xp ?? 0}
+            onStart={launch}
+            completedDates={completedDates}
+            today={player.todayKey}
+            onPickDate={(date) => {
+              const q = quizzes.find((x) => x.date === date);
+              if (q) {
+                setMode("daily");
+                startDaily(q);
+              }
+            }}
           />
         )}
 
-        {view === "quiz" && (
+        {view === "quiz" && mode === "daily" && (
           <section className="animate-pop-in">
             <ProgressHeader
               index={index}
@@ -208,7 +258,41 @@ function Index() {
                 </button>
               ))}
             </div>
+            <button
+              onClick={() => setHint(true)}
+              className="mt-5 inline-flex items-center gap-2 rounded-full border border-border px-4 py-2 text-sm font-medium text-muted-foreground hover:bg-secondary hover:text-foreground"
+            >
+              <Lightbulb className="size-4" /> Coach hint
+            </button>
+            {hint && (
+              <p className="mt-3 rounded-xl border border-dashed border-border bg-accent/40 p-4 text-sm leading-relaxed">
+                {coachHint(question.question)}
+              </p>
+            )}
           </section>
+        )}
+
+        {view === "quiz" && mode === "deepfake" && (
+          <SpotDeepfakeQuiz
+            onExit={() => setView("home")}
+            onFinish={(c, t) => void finishRun(c, t, "deepfake")}
+            renderBelow={discussion}
+          />
+        )}
+
+        {view === "quiz" && mode === "speed" && (
+          <SpeedVerificationQuiz
+            onExit={() => setView("home")}
+            onFinish={(c, t) => void finishRun(c, t, "speed")}
+          />
+        )}
+
+        {view === "quiz" && mode === "fixer" && (
+          <HeadlineFixerQuiz
+            onExit={() => setView("home")}
+            onFinish={(c, t) => void finishRun(c, t, "fixer")}
+            renderBelow={discussion}
+          />
         )}
 
         {view === "result" && selected !== null && (
@@ -220,13 +304,71 @@ function Index() {
             total={quiz.questions.length}
             score={score}
             onNext={advance}
+            below={discussion}
           />
+        )}
+
+        {view === "summary" && (
+          <section className="animate-pop-in text-center">
+            <p className="eyebrow text-primary">{summary.modeLabel} complete</p>
+            <p className="mt-4 font-display text-6xl font-extrabold">
+              {summary.correct}
+              <span className="text-2xl text-muted-foreground">/{summary.total}</span>
+            </p>
+            <p className="mt-3 text-sm text-muted-foreground">
+              {player.session
+                ? `+${summary.correct * XP_PER_CORRECT} XP banked · ${player.streak} day streak`
+                : "Sign in to bank XP and keep your streak alive."}
+            </p>
+
+            <div className="mt-6 grid gap-3 sm:grid-cols-2">
+              <button
+                onClick={shareRun}
+                className="inline-flex items-center justify-center gap-2 rounded-xl bg-primary px-6 py-4 text-base font-semibold text-primary-foreground transition-transform hover:-translate-y-0.5"
+              >
+                {copied ? <Check className="size-5" /> : <Copy className="size-5" />}
+                {copied ? "Copied!" : "Copy share card"}
+              </button>
+              <button
+                onClick={() => setView("home")}
+                className="rounded-xl border border-border px-6 py-4 text-base font-semibold transition-colors hover:bg-secondary"
+              >
+                Back to home
+              </button>
+            </div>
+
+            {!player.session && (
+              <button
+                onClick={() => setAuthOpen(true)}
+                className="mt-4 text-sm font-medium text-primary hover:underline"
+              >
+                Create a free account
+              </button>
+            )}
+
+            <div className="mt-8 text-left">{discussion}</div>
+          </section>
         )}
       </main>
 
       <footer className="border-t border-border py-6 text-center">
         <p className="eyebrow text-muted-foreground">Always verify at the original source</p>
       </footer>
+
+      {authOpen && <AuthDialog onClose={() => setAuthOpen(false)} />}
+      {statsOpen && player.profile && (
+        <StatsModal
+          profile={player.profile}
+          completions={player.completions}
+          streak={player.streak}
+          accuracy={player.accuracy}
+          onClose={() => setStatsOpen(false)}
+          onSignOut={() => {
+            void player.signOut();
+            setStatsOpen(false);
+          }}
+        />
+      )}
     </div>
   );
 }
@@ -272,41 +414,75 @@ function ProgressHeader({
 }
 
 function HomeView({
-  streak,
+  mode,
+  onMode,
   doneToday,
-  best,
+  streak,
+  accuracy,
+  xp,
   onStart,
-  onReview,
+  completedDates,
+  today,
+  onPickDate,
 }: {
-  streak: number;
+  mode: GameMode;
+  onMode: (m: GameMode) => void;
   doneToday: boolean;
-  best: number;
+  streak: number;
+  accuracy: number;
+  xp: number;
   onStart: () => void;
-  onReview: (quiz: DailyQuiz) => void;
+  completedDates: string[];
+  today: string;
+  onPickDate: (date: string) => void;
 }) {
+  const active = MODES.find((m) => m.id === mode)!;
   return (
     <div className="animate-pop-in">
       <p className="eyebrow text-primary">Today&apos;s media literacy challenge</p>
       <section className="mt-4 overflow-hidden rounded-2xl border border-border bg-card shadow-sm">
         <div className="bg-ink p-6 text-ink-foreground sm:p-8">
-          <h1 className="text-3xl font-extrabold leading-tight sm:text-4xl">{todayQuiz.title}</h1>
-          <p className="mt-3 max-w-xl text-sm leading-relaxed opacity-80">{todayQuiz.blurb}</p>
+          <h1 className="text-3xl font-extrabold leading-tight sm:text-4xl">
+            {mode === "daily" ? todayQuiz.title : active.label}
+          </h1>
+          <p className="mt-3 max-w-xl text-sm leading-relaxed opacity-80">
+            {mode === "daily" ? todayQuiz.blurb : active.tagline}
+          </p>
         </div>
+
+        <div className="grid gap-2 border-b border-border p-4 sm:grid-cols-4">
+          {MODES.map((m) => (
+            <button
+              key={m.id}
+              onClick={() => onMode(m.id)}
+              className={cn(
+                "rounded-xl border p-3 text-left transition-colors",
+                m.id === mode
+                  ? "border-primary bg-primary/10"
+                  : "border-border hover:bg-secondary",
+              )}
+            >
+              <span className="block text-sm font-semibold">{m.label}</span>
+              <span className="mt-1 block text-xs text-muted-foreground">{m.tagline}</span>
+            </button>
+          ))}
+        </div>
+
         <div className="flex flex-col gap-3 p-6 sm:flex-row sm:items-center sm:p-8">
           <button
             onClick={onStart}
             className="inline-flex flex-1 items-center justify-center gap-2 rounded-xl bg-primary px-6 py-4 text-base font-semibold text-primary-foreground transition-transform hover:-translate-y-0.5 active:translate-y-0"
           >
             <Rocket className="size-5" />
-            {doneToday ? "Replay today's quest" : "Start today's quest"}
+            {mode === "daily" && doneToday ? "Replay today's quest" : `Start ${active.label}`}
           </button>
           <div className="text-sm text-muted-foreground sm:w-40">
-            {doneToday ? (
+            {mode === "daily" && doneToday ? (
               <span className="flex items-center gap-1.5 font-medium text-success">
                 <Check className="size-4" /> Completed today
               </span>
             ) : (
-              <span>3 questions · about 60 seconds</span>
+              <span>{active.tagline}</span>
             )}
           </div>
         </div>
@@ -314,29 +490,18 @@ function HomeView({
 
       <div className="mt-4 grid grid-cols-3 gap-3">
         <Stat label="Current streak" value={`${streak}`} />
-        <Stat label="Best streak" value={`${best}`} />
-        <Stat label="Quests live" value={`${quizzes.length}`} />
+        <Stat label="Accuracy" value={`${accuracy}%`} />
+        <Stat label="Total XP" value={`${xp}`} />
       </div>
 
-      <section className="mt-10">
-        <h2 className="text-lg font-bold">Past quests archive</h2>
-        <ul className="mt-3 divide-y divide-border overflow-hidden rounded-xl border border-border bg-card">
-          {archive.map((q) => (
-            <li key={q.date} className="flex items-center gap-4 p-4">
-              <span className="font-mono text-xs text-muted-foreground">
-                {formatQuizDate(q.date)}
-              </span>
-              <span className="flex-1 text-sm font-medium">{q.title}</span>
-              <button
-                onClick={() => onReview(q)}
-                className="inline-flex items-center gap-1 rounded-lg border border-border px-3 py-1.5 text-xs font-semibold transition-colors hover:bg-secondary"
-              >
-                Review <ArrowRight className="size-3.5" />
-              </button>
-            </li>
-          ))}
-        </ul>
-      </section>
+      <div className="mt-10">
+        <CalendarArchive
+          completedDates={completedDates}
+          availableDates={quizzes.map((q) => q.date)}
+          today={today}
+          onPick={onPickDate}
+        />
+      </div>
     </div>
   );
 }
@@ -358,14 +523,16 @@ function ResultView({
   total,
   score,
   onNext,
+  below,
 }: {
-  question: (typeof quizzes)[number]["questions"][number];
+  question: Question;
   selected: number;
   isLast: boolean;
   index: number;
   total: number;
   score: number;
   onNext: () => void;
+  below: React.ReactNode;
 }) {
   const correct = selected === question.correctIndex;
   return (
@@ -434,11 +601,13 @@ function ResultView({
         </ul>
       </div>
 
+      {below}
+
       <button
         onClick={onNext}
         className="mt-6 inline-flex w-full items-center justify-center gap-2 rounded-xl bg-primary px-6 py-4 text-base font-semibold text-primary-foreground transition-transform hover:-translate-y-0.5"
       >
-        {isLast ? "Complete today's quest" : `Next question (${index + 2} of ${total})`}
+        {isLast ? "Complete quest" : `Next question (${index + 2} of ${total})`}
         <ArrowRight className="size-5" />
       </button>
     </section>
