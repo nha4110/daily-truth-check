@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { ArrowLeft, Check, Timer, X } from "lucide-react";
 import { speedItems } from "@/lib/gameModes";
 import { cn } from "@/lib/utils";
@@ -19,23 +19,43 @@ export function SpeedVerificationQuiz({
   const [left, setLeft] = useState(DURATION);
   const [flash, setFlash] = useState<"hit" | "miss" | null>(null);
   const [over, setOver] = useState(false);
+  const deadlineRef = useRef(Date.now() + DURATION * 1000);
+  const scoreRef = useRef({ correct: 0, answered: 0 });
+  const bankedRef = useRef(false);
+  const finishRef = useRef(onFinish);
+  finishRef.current = onFinish;
 
+  // Wall-clock driven so backgrounded tabs stay accurate; interval always cleaned up.
   useEffect(() => {
     if (over) return;
-    if (left <= 0) {
-      setOver(true);
-      return;
-    }
-    const t = setTimeout(() => setLeft((s) => s - 1), 1000);
-    return () => clearTimeout(t);
-  }, [left, over]);
+    const tick = () => {
+      const remaining = Math.max(0, Math.ceil((deadlineRef.current - Date.now()) / 1000));
+      setLeft(remaining);
+      if (remaining <= 0) setOver(true);
+    };
+    tick();
+    const id = setInterval(tick, 250);
+    return () => clearInterval(id);
+  }, [over]);
+
+  // Bank the run exactly once the moment the round ends.
+  useEffect(() => {
+    if (!over || bankedRef.current) return;
+    bankedRef.current = true;
+    const { correct: c, answered: a } = scoreRef.current;
+    finishRef.current(c, Math.max(a, 1));
+  }, [over]);
 
   const item = deck[i];
 
   function answer(credible: boolean) {
     if (!item || over) return;
     const right = credible === item.credible;
-    if (right) setCorrect((c) => c + 1);
+    if (right) {
+      scoreRef.current.correct += 1;
+      setCorrect((c) => c + 1);
+    }
+    scoreRef.current.answered += 1;
     setAnswered((a) => a + 1);
     setFlash(right ? "hit" : "miss");
     setTimeout(() => setFlash(null), 220);
@@ -47,22 +67,7 @@ export function SpeedVerificationQuiz({
     return (
       <section className="animate-pop-in text-center">
         <p className="eyebrow text-primary">Time&apos;s up</p>
-        <p className="mt-3 font-display text-6xl font-extrabold">
-          {correct}
-          <span className="text-2xl text-muted-foreground">/{answered || 1}</span>
-        </p>
-        <p className="mt-2 text-sm text-muted-foreground">
-          {answered} headline{answered === 1 ? "" : "s"} judged in {DURATION} seconds.
-        </p>
-        <button
-          onClick={() => onFinish(correct, Math.max(answered, 1))}
-          className="mt-6 w-full rounded-xl bg-primary px-6 py-4 text-base font-semibold text-primary-foreground transition-transform hover:-translate-y-0.5"
-        >
-          Bank my XP
-        </button>
-        <button onClick={onExit} className="mt-3 w-full text-sm text-muted-foreground hover:text-foreground">
-          Back to home
-        </button>
+        <p className="mt-3 text-sm text-muted-foreground">Banking your score…</p>
       </section>
     );
   }
