@@ -1,0 +1,2 @@
+ALTER TABLE public.quest_comments ADD COLUMN IF NOT EXISTS mode TEXT NOT NULL DEFAULT 'daily';
+CREATE INDEX IF NOT EXISTS quest_comments_date_mode_idx ON public.quest_comments (quest_date, mode, created_at DESC);
