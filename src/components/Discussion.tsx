@@ -12,10 +12,12 @@ type Row = {
 
 export function Discussion({
   questDate,
+  mode,
   canPost,
   onRequireAuth,
 }: {
   questDate: string;
+  mode: string;
   canPost: boolean;
   onRequireAuth: () => void;
 }) {
@@ -28,10 +30,11 @@ export function Discussion({
       .from("quest_comments")
       .select("id, body, created_at, user_id, profiles(display_name, avatar_url)")
       .eq("quest_date", questDate)
+      .eq("mode", mode)
       .order("created_at", { ascending: false })
       .limit(50);
     setRows((data ?? []) as unknown as Row[]);
-  }, [questDate]);
+  }, [questDate, mode]);
 
   useEffect(() => {
     void load();
@@ -48,6 +51,7 @@ export function Discussion({
       await supabase.from("quest_comments").insert({
         user_id: auth.user.id,
         quest_date: questDate,
+        mode,
         body: text,
       });
       setBody("");

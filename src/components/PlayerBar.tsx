@@ -15,17 +15,19 @@ export function PlayerBar({
   return (
     <button
       onClick={onOpenStats}
-      className="flex items-center gap-3 rounded-full border border-border py-1 pl-1 pr-3 text-left transition-colors hover:bg-secondary"
+      className="flex min-w-0 shrink-0 items-center gap-2 rounded-full border border-border py-1 pl-1 pr-1 text-left transition-colors hover:bg-secondary sm:gap-3 sm:pr-3"
     >
       {profile.avatar_url ? (
-        <img src={profile.avatar_url} alt="" className="size-8 rounded-full object-cover" />
+        <img src={profile.avatar_url} alt="" className="size-8 shrink-0 rounded-full object-cover" />
       ) : (
-        <span className="grid size-8 place-items-center rounded-full bg-ink font-mono text-xs text-ink-foreground">
+        <span className="grid size-8 shrink-0 place-items-center rounded-full bg-ink font-mono text-xs text-ink-foreground">
           {initials}
         </span>
       )}
-      <span className="hidden sm:block">
-        <span className="block text-xs font-semibold leading-tight">{profile.display_name}</span>
+      <span className="hidden min-w-0 sm:block">
+        <span className="block max-w-28 truncate text-xs font-semibold leading-tight">
+          {profile.display_name}
+        </span>
         <span className="mt-1 flex items-center gap-1.5">
           <span className="font-mono text-[0.6rem] text-muted-foreground">LV{level}</span>
           <span className="block h-1.5 w-16 overflow-hidden rounded-full bg-border">
@@ -42,7 +44,7 @@ export function FreezeBadge({ freezes }: { freezes: number }) {
     <span
       title={freezes > 0 ? "Streak freeze available this month" : "Freeze used this month"}
       className={
-        "grid size-9 place-items-center rounded-full border border-border " +
+        "grid size-9 shrink-0 place-items-center rounded-full border border-border " +
         (freezes > 0 ? "text-accent-foreground bg-accent/50" : "text-muted-foreground opacity-50")
       }
     >

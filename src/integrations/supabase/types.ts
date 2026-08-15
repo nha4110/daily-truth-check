@@ -58,6 +58,7 @@ export type Database = {
           body: string
           created_at: string
           id: string
+          mode: string
           quest_date: string
           user_id: string
         }
@@ -65,6 +66,7 @@ export type Database = {
           body: string
           created_at?: string
           id?: string
+          mode?: string
           quest_date: string
           user_id: string
         }
@@ -72,6 +74,7 @@ export type Database = {
           body?: string
           created_at?: string
           id?: string
+          mode?: string
           quest_date?: string
           user_id?: string
         }
