@@ -157,6 +157,7 @@ function Index() {
   const discussion = (
     <Discussion
       questDate={quiz.date}
+      mode={mode}
       canPost={!!player.session}
       onRequireAuth={() => setAuthOpen(true)}
     />
