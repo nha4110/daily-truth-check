@@ -166,17 +166,19 @@ function Index() {
   return (
     <div className="paper min-h-screen bg-background">
       <header className="sticky top-0 z-20 border-b border-border bg-background/85 backdrop-blur">
-        <div className="mx-auto flex max-w-3xl items-center gap-3 px-4 py-3">
-          <div className="flex items-center gap-2">
-            <span className="grid size-9 place-items-center rounded-md bg-ink text-ink-foreground">
+        <div className="mx-auto grid max-w-3xl grid-cols-[minmax(0,1fr)_auto] items-center gap-2 px-4 py-3 sm:gap-3">
+          <div className="flex min-w-0 items-center gap-2">
+            <span className="grid size-9 shrink-0 place-items-center rounded-md bg-ink text-ink-foreground">
               <ScrollText className="size-4" />
             </span>
-            <span className="font-display text-lg font-extrabold tracking-tight">MIL Quest</span>
+            <span className="truncate font-display text-base font-extrabold tracking-tight sm:text-lg">
+              MIL Quest
+            </span>
           </div>
-          <div className="ml-auto flex items-center gap-2">
+          <div className="flex items-center gap-1.5 sm:gap-2">
             <span
               className={cn(
-                "flex items-center gap-1.5 rounded-full border border-border px-3 py-1.5 text-sm font-semibold",
+                "flex shrink-0 items-center gap-1.5 rounded-full border border-border px-2.5 py-1.5 text-sm font-semibold sm:px-3",
                 player.streak > 0 ? "bg-primary/12 text-primary" : "text-muted-foreground",
               )}
             >
@@ -190,7 +192,7 @@ function Index() {
                 return !d;
               })}
               aria-label="Toggle dark mode"
-              className="grid size-9 place-items-center rounded-full border border-border text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground"
+              className="grid size-9 shrink-0 place-items-center rounded-full border border-border text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground"
             >
               {dark ? <Sun className="size-4" /> : <Moon className="size-4" />}
             </button>
@@ -199,7 +201,7 @@ function Index() {
             ) : (
               <button
                 onClick={() => setAuthOpen(true)}
-                className="rounded-full bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground"
+                className="shrink-0 whitespace-nowrap rounded-full bg-primary px-3 py-2 text-sm font-semibold text-primary-foreground sm:px-4"
               >
                 Sign in
               </button>
