@@ -13,14 +13,17 @@ export function HeadlineFixerQuiz({
   renderBelow?: React.ReactNode;
 }) {
   const [r, setR] = useState(0);
-  const [picks, setPicks] = useState<(number | null)[]>([null, null, null]);
+  const [picks, setPicks] = useState<(number | null)[]>(() =>
+    fixerRounds[0]!.slots.map(() => null),
+  );
   const [submitted, setSubmitted] = useState(false);
   const [correct, setCorrect] = useState(0);
   const [hint, setHint] = useState(false);
 
   const round = fixerRounds[r]!;
   const isLast = r === fixerRounds.length - 1;
-  const complete = picks.every((p) => p !== null);
+  const complete =
+    picks.length === round.slots.length && picks.every((p) => p !== null);
   const allRight = round.slots.every((s, i) => picks[i] === s.correct);
 
   function pick(slot: number, option: number) {
@@ -34,14 +37,21 @@ export function HeadlineFixerQuiz({
   }
 
   function next() {
+    const reset = (nextIndex: number) => {
+      setPicks(fixerRounds[nextIndex]!.slots.map(() => null));
+      setSubmitted(false);
+      setHint(false);
+    };
     if (isLast) {
+      // Clear the board before handing off so a replay starts from scratch.
+      setR(0);
+      reset(0);
+      setCorrect(0);
       onFinish(correct, fixerRounds.length);
       return;
     }
     setR(r + 1);
-    setPicks([null, null, null]);
-    setSubmitted(false);
-    setHint(false);
+    reset(r + 1);
   }
 
   return (
